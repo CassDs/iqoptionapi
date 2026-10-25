@@ -25,7 +25,8 @@ class BuyBlitzOption(Base):
             request_id = str(randint(0, 10000))
 
         # Calculate expiration timestamp
-        expired = int(time.time()) + expiration_size
+        server_ts = int(self.api.timesync.server_timestamp) if getattr(self.api.timesync, "server_timestamp", None) else int(time.time())
+        expired = server_ts + int(expiration_size)
 
         # Build data structure for the request
         data = {

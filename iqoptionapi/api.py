@@ -625,6 +625,10 @@ class IQOptionAPI(object):  # pylint: disable=too-many-instance-attributes
         self.send_websocket_request(name="api_option_init_all", msg="")
 
     def get_api_option_init_all_v2(self):
+        msg = {"name": "get-initialization-data", "version": "4.0", "body": {}}
+        return self.send_websocket_request(name="sendMessage", msg=msg)
+
+    def _legacy_get_api_option_init_all_v2(self):
 
         msg = {"name": "get-initialization-data",
                "version": "3.0",
@@ -790,7 +794,7 @@ class IQOptionAPI(object):  # pylint: disable=too-many-instance-attributes
         self.websocket_client = WebsocketClient(self)
 
         self.websocket_thread = threading.Thread(target=self.websocket.run_forever, kwargs={'sslopt': {
-                                                 "check_hostname": False, "cert_reqs": ssl.CERT_NONE, "ca_certs": "cacert.pem"}})  # for fix pyinstall error: cafile, capath and cadata cannot be all omitted
+                                                 "check_hostname": False, "cert_reqs": ssl.CERT_NONE}})
         self.websocket_thread.daemon = True
         self.websocket_thread.start()
         while True:
@@ -842,6 +846,63 @@ class IQOptionAPI(object):  # pylint: disable=too-many-instance-attributes
             return True
 
     def connect(self):
+        global_value.ssl_Mutual_exclusion = False
+        global_value.ssl_Mutual_exclusion_write = False
+        try:
+            self.close()
+        except Exception:
+            pass
+
+        self.timesync.server_timestamp = None
+        ssid_box = {"resp": None}
+
+        if global_value.SSID is None:
+            def _fetch_ssid():
+                ssid_box["resp"] = self.get_ssid()
+            th_ssid = threading.Thread(target=_fetch_ssid, daemon=True)
+            th_ssid.start()
+            check_websocket, websocket_reason = self.start_websocket()
+            th_ssid.join()
+        else:
+            check_websocket, websocket_reason = self.start_websocket()
+
+        if check_websocket is False:
+            return check_websocket, websocket_reason
+
+        if global_value.SSID is not None:
+            check_ssid = self.send_ssid()
+            if check_ssid is False:
+                response = self.get_ssid()
+                try:
+                    global_value.SSID = response.cookies["ssid"]
+                except Exception:
+                    return False, response.text
+                atexit.register(self.logout)
+                self.start_websocket()
+                self.send_ssid()
+        else:
+            response = ssid_box["resp"]
+            try:
+                global_value.SSID = response.cookies["ssid"]
+            except Exception:
+                self.close()
+                return False, getattr(response, "text", str(response))
+            atexit.register(self.logout)
+            self.send_ssid()
+
+        requests.utils.add_dict_to_cookiejar(
+            self.session.cookies, {"ssid": global_value.SSID})
+
+        while True:
+            try:
+                if self.timesync.server_timestamp is not None:
+                    break
+            except Exception:
+                pass
+            time.sleep(0.005)
+        return True, None
+
+    def _legacy_connect(self):
 
         global_value.ssl_Mutual_exclusion = False
         global_value.ssl_Mutual_exclusion_write = False

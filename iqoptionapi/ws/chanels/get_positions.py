@@ -33,6 +33,24 @@ class Get_position(Base):
 
 class Get_position_history(Base):
     name = "sendMessage"
+
+    def __call__(self, instrument_type):
+        data = {
+            "name": "portfolio.get-history-positions",
+            "body": {
+                "instrument_types": [instrument_type],
+                "limit": 10,
+                "offset": 0,
+                "start": 0,
+                "end": 0,
+                "user_balance_id": int(global_value.balance_id),
+            },
+        }
+        return self.send_websocket_request(self.name, data)
+
+
+class _Legacy_Get_position_history(Base):
+    name = "sendMessage"
     def __call__(self,instrument_type):
         data = {
             "name":"get-position-history",
